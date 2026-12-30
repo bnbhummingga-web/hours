@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hours Log</title>
+<style>
+  :root{
+    --bg:#f4f2ee; --card:#fff; --ink:#1f2933; --muted:#667085; --line:#e4e0d8;
+    --accent:#2f6f5e; --accent-soft:#e6f0ec; --warn:#b4462f; --warn-soft:#fbeae5; --r:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  .wrap{max-width:640px;margin:0 auto;padding:14px 14px 150px}
+  .brand{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 2px 2px}
+  h1{font-size:24px;margin:2px 2px 0}
+  h2{font-size:17px;margin:0}
+  .sub{color:var(--muted);font-size:14px;margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0}
+  .card.bad{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .head button{font:inherit;font-size:14px;border:0;background:none;color:var(--warn);padding:6px 4px;cursor:pointer}
+  label.f{display:block;font-size:14px;color:var(--muted);margin:12px 0 5px}
+  input[type=date],input[type=time],textarea,select{width:100%;font:inherit;color:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:48px}
+  textarea{min-height:84px;resize:vertical}
+  input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .seg button{font:inherit;font-weight:600;padding:12px 4px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+  .seg button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+  .times{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .dur{font-size:14px;color:var(--muted);margin-top:8px;font-variant-numeric:tabular-nums}
+  .dur.ok{color:var(--accent);font-weight:600}
+  .dur.err{color:var(--warn);font-weight:600}
+  .add{width:100%;font:inherit;font-weight:600;padding:14px;border:1.5px dashed var(--accent);border-radius:10px;color:var(--accent);background:var(--accent-soft);cursor:pointer}
+  ul.log{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
+  ul.log li{padding:8px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:auto 1fr;gap:2px 12px}
+  ul.log .t{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  ul.log .n{grid-column:2;color:var(--muted);overflow-wrap:anywhere}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(244,242,238,.96);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .bar .in{max-width:640px;margin:0 auto}
+  .bar .msg{font-size:13px;color:var(--muted);min-height:18px;margin-bottom:6px;text-align:center}
+  .bar .msg.err{color:var(--warn);font-weight:600}
+  .send{width:100%;font:inherit;font-size:17px;font-weight:700;padding:15px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer}
+  .send:disabled{opacity:.6;cursor:default}
+  .done{text-align:center;padding:60px 20px}
+  .done .ok{width:72px;height:72px;border-radius:50%;background:var(--accent);color:#fff;font-size:38px;display:grid;place-items:center;margin:0 auto 18px}
+  .spin{width:30px;height:30px;border:3px solid #cfd8d3;border-top-color:#2f6f5e;border-radius:50%;animation:sp 1s linear infinite;margin:0 auto 14px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap done" id="loading"><div class="spin"></div><p class="sub">Loading…</p></div>
+
+<div class="wrap" id="form" hidden>
+  <div class="brand" id="brand"></div>
+  <h1>Hours Log</h1>
+
+  <div class="card">
+    <label class="f" for="date" style="margin-top:0">Date</label>
+    <input type="date" id="date">
+    <div id="logged" hidden>
+      <label class="f">Already logged for this day</label>
+      <ul class="log" id="loggedList"></ul>
+    </div>
+  </div>
+
+  <div id="jobs"></div>
+  <button class="add" id="add" type="button">＋ Add another job</button>
+</div>
+
+<div class="bar" id="bar" hidden><div class="in">
+  <div class="msg" id="msg" role="status"></div>
+  <button class="send" id="send" type="button">Save hours</button>
+</div></div>
+
+<div class="wrap done" id="done" hidden>
+  <div class="ok">✓</div>
+  <h1 id="doneTitle">Saved. Thank you!</h1>
+  <p class="sub" id="doneSub"></p>
+  <button class="send" id="again" type="button" style="max-width:280px;margin-top:24px">Log more hours</button>
+</div>
+
+<script>
+/* Hosted outside Google (GitHub Pages) and talks to the Apps Script over HTTPS without Google sign-in cookies,
+   so it opens on phones signed in to several Google accounts. */
+var API = 'https://script.google.com/macros/s/AKfycbyxuJPp17-KbggNEBG1Dv_wH2jsV6k4zBkzGznj6hrquPcaOF33gYB_4GoZnk53Y-qX/exec';
+
+function api(fn, arg) {
+  return fetch(API, {
+    method: 'POST', credentials: 'omit', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },      // "simple" request: no CORS preflight
+    body: JSON.stringify({ fn: fn, arg: arg })
+  }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j || !j.ok) throw new Error((j && j.error) || 'Server error');
+    return j.result;
+  });
+}
+
+function main(CFG) {
+  var $ = function (id) { return document.getElementById(id); };
+  var store = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+                del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  var DRAFT = 'hl:draft';
+
+  function today() {
+    var p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: CFG.tz || 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function blank(start) { return { prop: '', task: '', start: start || '', end: '', notes: '' }; }
+  function mins(t) { return /^\d\d:\d\d$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN; }
+  function hrs(j) { var m = mins(j.end) - mins(j.start); return m > 0 ? m / 60 : 0; }
+  function fmt(h) { return h.toFixed(2) + ' h'; }
+
+  var S = { id: newId(), date: today(), jobs: [blank()] };
+  try {
+    var d = JSON.parse(store.get(DRAFT) || 'null');
+    if (d && d.jobs && d.jobs.length && Date.now() - d.at < 36 * 3600 * 1000) S = { id: d.id || newId(), date: d.date || today(), jobs: d.jobs };
+  } catch (e) {}
+  var busy = false;
+
+  function save() { store.set(DRAFT, JSON.stringify({ id: S.id, date: S.date, jobs: S.jobs, at: Date.now() })); }
+  function say(text, err) { var m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (err ? ' err' : ''); }
+  function total() {
+    var h = S.jobs.reduce(function (a, j) { return a + hrs(j); }, 0);
+    if (!busy) say(h > 0 ? S.jobs.length + (S.jobs.length > 1 ? ' jobs · ' : ' job · ') + fmt(h) : '');
+  }
+
+  function el(tag, props, kids) {
+    var e = document.createElement(tag), k;
+    for (k in (props || {})) e[k] = props[k];
+    (kids || []).forEach(function (c) { e.appendChild(c); });
+    return e;
+  }
+
+  function build() {
+    var host = $('jobs'); host.innerHTML = '';
+    S.jobs.forEach(function (j, i) {
+      var card = el('div', { className: 'card', id: 'job' + i });
+      var head = el('div', { className: 'head' }, [el('h2', { textContent: 'Job ' + (i + 1) })]);
+      if (S.jobs.length > 1) {
+        var rm = el('button', { type: 'button', textContent: 'Remove' });
+        rm.onclick = function () { S.jobs.splice(i, 1); save(); build(); };
+        head.appendChild(rm);
+      }
+      card.appendChild(head);
+
+      var sel = el('select', { id: 'p' + i });
+      sel.appendChild(new Option('Choose…', ''));
+      CFG.properties.forEach(function (p) { sel.appendChild(new Option(p, p)); });
+      if (j.prop && CFG.properties.indexOf(j.prop) < 0) sel.appendChild(new Option(j.prop, j.prop));
+      sel.value = j.prop;
+      sel.onchange = function () { j.prop = sel.value; card.classList.remove('bad'); save(); };
+      card.appendChild(el('label', { className: 'f', htmlFor: 'p' + i, textContent: 'Property' }));
+      card.appendChild(sel);
+
+      var seg = el('div', { className: 'seg' });
+      seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Task');
+      CFG.tasks.forEach(function (tk) {
+        var b = el('button', { type: 'button', textContent: tk, className: j.task === tk ? 'on' : '' });
+        b.setAttribute('aria-pressed', j.task === tk);
+        b.onclick = function () {
+          j.task = tk; card.classList.remove('bad'); save();
+          [].forEach.call(seg.children, function (c) { c.classList.toggle('on', c === b); c.setAttribute('aria-pressed', c === b); });
+        };
+        seg.appendChild(b);
+      });
+      card.appendChild(el('label', { className: 'f', textContent: 'Task' }));
+      card.appendChild(seg);
+
+      var st = el('input', { type: 'time', id: 's' + i, value: j.start }), en = el('input', { type: 'time', id: 'e' + i, value: j.end });
+      var dur = el('div', { className: 'dur' });
+      var showDur = function () {
+        var a = mins(j.start), b = mins(j.end);
+        if (isNaN(a) || isNaN(b)) { dur.textContent = ''; dur.className = 'dur'; }
+        else if (b <= a) { dur.textContent = 'End time must be after start time'; dur.className = 'dur err'; }
+        else { dur.textContent = 'Duration: ' + fmt((b - a) / 60); dur.className = 'dur ok'; }
+        total();
+      };
+      st.oninput = function () { j.start = st.value; card.classList.remove('bad'); save(); showDur(); };
+      en.oninput = function () { j.end = en.value; card.classList.remove('bad'); save(); showDur(); };
+      card.appendChild(el('div', { className: 'times' }, [
+        el('div', {}, [el('label', { className: 'f', htmlFor: 's' + i, textContent: 'Start' }), st]),
+        el('div', {}, [el('label', { className: 'f', htmlFor: 'e' + i, textContent: 'End' }), en])
+      ]));
+      card.appendChild(dur); showDur();
+
+      var ta = el('textarea', { id: 'n' + i, value: j.notes, placeholder: 'e.g. 2 chlorine tabs, brushed sides, scooped leaves' });
+      ta.oninput = function () { j.notes = ta.value; card.classList.remove('bad'); save(); };
+      card.appendChild(el('label', { className: 'f', htmlFor: 'n' + i, textContent: 'What was done' }));
+      card.appendChild(ta);
+      host.appendChild(card);
+    });
+    total();
+  }
+
+  /* jobs already in the sheet for the chosen day */
+  var seq = 0;
+  function loadDay() {
+    var my = ++seq, date = S.date;
+    $('logged').hidden = true;
+    api('hoursDay', date).then(function (rows) {
+      if (my !== seq || !rows.length) return;
+      var ul = $('loggedList'); ul.innerHTML = '';
+      rows.forEach(function (r) {
+        ul.appendChild(el('li', {}, [
+          el('span', { className: 't', textContent: r.start + '–' + r.end }),
+          el('b', { textContent: r.prop + (r.task ? ' · ' + r.task : '') }),
+          el('span', { className: 'n', textContent: r.notes })
+        ]));
+      });
+      $('logged').hidden = false;
+    }, function () {});
+  }
+
+  function fail(text, card) {
+    say(text, true);
+    if (card) { card.classList.add('bad'); card.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    return false;
+  }
+  function validate() {
+    [].forEach.call(document.querySelectorAll('.bad'), function (e) { e.classList.remove('bad'); });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(S.date)) return fail('Please choose the date.');
+    for (var i = 0; i < S.jobs.length; i++) {
+      var j = S.jobs[i], c = $('job' + i), a = mins(j.start), b = mins(j.end);
+      if (!j.prop) return fail('Please choose the property.', c);
+      if (!j.task) return fail('Please choose the task: ' + CFG.tasks.join(', ') + '.', c);
+      if (isNaN(a) || isNaN(b)) return fail('Please enter start and end time.', c);
+      if (b <= a) return fail('End time must be after start time.', c);
+      if (!j.notes.trim()) return fail('Please write what was done.', c);
+    }
+    return true;
+  }
+
+  function submit() {
+    if (busy || !validate()) return;
+    busy = true; $('send').disabled = true; say('Saving…');
+    var h = S.jobs.reduce(function (a, j) { return a + hrs(j); }, 0), n = S.jobs.length;
+    api('submitHours', { id: S.id, date: S.date, entries: S.jobs }).then(function () {
+      store.del(DRAFT);
+      $('doneSub').textContent = n + (n > 1 ? ' jobs · ' : ' job · ') + fmt(h) + ' · ' + S.date;
+      var lastEnd = S.jobs[n - 1].end;
+      S = { id: newId(), date: S.date, jobs: [blank(lastEnd)] };
+      busy = false; $('send').disabled = false;
+      $('form').hidden = true; $('bar').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
+    }, function (e) {
+      busy = false; $('send').disabled = false;
+      say(e && /time|Missing|Invalid/.test(e.message) ? e.message : 'Could not save. Check your connection and try again.', true);
+    });
+  }
+
+  $('brand').textContent = CFG.company || '';
+  $('date').value = S.date;
+  $('date').onchange = function () { S.date = $('date').value; save(); loadDay(); };
+  $('add').onclick = function () {
+    S.jobs.push(blank(S.jobs[S.jobs.length - 1].end)); save(); build();
+    $('job' + (S.jobs.length - 1)).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $('send').onclick = submit;
+  $('again').onclick = function () {
+    $('done').hidden = true; $('form').hidden = false; $('bar').hidden = false;
+    build(); loadDay(); window.scrollTo(0, 0);
+  };
+  build(); loadDay();
+  $('loading').hidden = true; $('form').hidden = false; $('bar').hidden = false;
+}
+
+/* Start: use the settings saved on this phone for an instant open, and refresh them in the background. */
+(function () {
+  var cached = null;
+  try { cached = JSON.parse(localStorage.getItem('hl:cfg') || 'null'); } catch (e) {}
+  var fresh = api('hoursConfig').then(function (c) { try { localStorage.setItem('hl:cfg', JSON.stringify(c)); } catch (e) {} return c; });
+  if (cached && cached.tasks && cached.properties) { main(cached); fresh.catch(function () {}); return; }
+  fresh.then(main, function () {
+    document.getElementById('loading').innerHTML = '<p>Could not load the form. Check your connection.</p><button class="send" style="max-width:260px" onclick="location.reload()">Try again</button>';
+  });
+})();
+</script>
+</body>
+</html>
